@@ -1,0 +1,25 @@
+name: CustomPortals
+version: '${version}'
+main: com.joey.customportals.CustomPortals
+api-version: '1.21'
+softdepend:
+  - Multiverse-Core
+  - Multiverse-Inventories
+commands:
+  cportal:
+    description: Manage custom portals
+    usage: /cportal <create|remove|list|detach|delete|reload>
+    permission: customportals.admin
+permissions:
+  customportals.use:
+    description: Can use custom portals
+    default: true
+  customportals.build:
+    description: Can build and light custom portals
+    default: true
+  customportals.create:
+    description: Can create new worlds via sign method
+    default: op
+  customportals.admin:
+    description: Full admin access
+    default: op

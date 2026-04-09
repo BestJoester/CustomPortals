@@ -1,0 +1,43 @@
+# CustomPortals Configuration
+
+# Maximum portal interior dimensions
+max-portal-width: 21
+max-portal-height: 21
+
+# Minimum portal interior dimensions
+min-portal-width: 2
+min-portal-height: 3
+
+# Search radius for existing destination portals (blocks)
+portal-search-radius: 128
+
+# Allow players to create worlds via signs
+allow-player-world-creation: true
+
+# Default inventory group to add new worlds to (empty = don't add)
+default-inventory-group: "default"
+
+# Only add worlds to the inventory group if their gamemode matches this list.
+# Worlds with a different gamemode get their own separate group instead.
+# This prevents players from transferring creative items into survival worlds.
+# Set to empty list to disable this check (always share with default group).
+shared-inventory-gamemodes:
+  - survival
+
+# Default world scale for new portals
+# Scale is a per-world property. Coordinates convert as: dest = source * (destScale / sourceScale)
+# Example: overworld (1.0) -> nether-like (0.125) means 8 overworld blocks = 1 nether block
+# Example: overworld (1.0) -> expanded (2.0) means 1 overworld block = 2 expanded blocks
+default-scale: 1.0
+
+# Teleport delay in ticks (like nether portal, 80 = 4 seconds)
+teleport-delay: 80
+
+# Portal definitions: frame material -> destination world
+# Add more via /cportal create or by editing this file
+portals:
+  # Example:
+  # EMERALD_BLOCK:
+  #   world: newgameplus
+  #   scale: 1.0          # This world's scale factor (1.0 = same as overworld)
+  #   gamemode: survival
