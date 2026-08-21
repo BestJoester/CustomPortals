@@ -5,6 +5,7 @@ api-version: '1.21'
 softdepend:
   - Multiverse-Core
   - Multiverse-Inventories
+  - HuskSync
 commands:
   cportal:
     description: Manage custom portals

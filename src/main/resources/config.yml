@@ -1,5 +1,25 @@
 # CustomPortals Configuration
 
+# Enable velocity mode for cross-server portal teleportation.
+# When enabled, portals with a 'server' field will send players to that server
+# via the Velocity proxy instead of teleporting locally.
+velocity-mode: false
+
+# This server's name as registered with the Velocity proxy.
+# Required for cross-server return portals to work: when a destination portal
+# is built on a remote server, it stores this name so the return trip knows
+# which server to send the player back to. Leave empty for single-server setups.
+this-server-name: ""
+
+# CustomPortals coordinator (TCP side-channel running inside the CustomPortals
+# Velocity plugin). Required for cross-server portals: before a player is
+# transferred, the source server asks the destination to preload chunks and
+# build the portal, and only transfers once the destination replies ready.
+# Leave host empty to disable the coordinator (falls back to build-on-arrival).
+coordinator-host: ""
+coordinator-port: 25580
+coordinator-secret: ""
+
 # Maximum portal interior dimensions
 max-portal-width: 21
 max-portal-height: 21
@@ -33,6 +53,46 @@ default-scale: 1.0
 # Teleport delay in ticks (like nether portal, 80 = 4 seconds)
 teleport-delay: 80
 
+# When a player logs out on this server and later returns via a cross-server
+# portal, teleport them to their logout position instead of the portal
+# destination. Useful when a server was offline and the player was rerouted
+# to another server — their next portal trip back should feel like "resuming"
+# rather than landing at a new portal. Only affects the first portal arrival
+# after a logout; subsequent portal trips use normal behavior.
+restore-logout-position: true
+
+# Allowlist of worlds whose player data is synced via HuskSync across the
+# cluster. Any world NOT in this list is treated as "local to this backend":
+# the player's inventory, XP, health, hunger, potion effects and gamemode
+# are stored in plugins/CustomPortals/local-world-data/<world>/<uuid>.yml
+# and never reach the HuskSync cluster.
+#
+# When a player crosses from a synced world into a non-synced world, their
+# synced state is frozen in memory and automatically swapped back into any
+# HuskSync save that fires while they're in the non-synced world — so the
+# cluster will never see non-synced inventory even on disconnect or crash.
+# When they cross back, the frozen synced state is restored instantly and
+# their non-synced state is flushed to disk.
+#
+# Worlds in a Multiverse-Inventories world group are auto-detected: for
+# those, CustomPortals only stashes the synced-state override for HuskSync
+# and defers actual inventory management to MVI.
+#
+# Requires HuskSync to be installed. Leave empty to disable the isolator
+# entirely (HuskSync will sync every world on this backend).
+husksync-synced-worlds: []
+#  - world
+#  - world_nether
+#  - world_the_end
+
+# Default spawn world for bedless respawns.
+# When enabled, players who die without a bed or respawn anchor will respawn
+# at the spawn point of this world instead of their current world's spawn.
+# The world must be loaded on this server. Disabled by default.
+default-spawn-world:
+  enabled: false
+  world: "world"
+
 # Portal definitions: frame material -> destination world
 # Add more via /cportal create or by editing this file
 portals:
@@ -41,3 +101,4 @@ portals:
   #   world: newgameplus
   #   scale: 1.0          # This world's scale factor (1.0 = same as overworld)
   #   gamemode: survival
+  #   server: servername   # Cross-server destination (requires velocity-mode: true)

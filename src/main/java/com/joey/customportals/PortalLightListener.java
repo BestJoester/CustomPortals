@@ -87,14 +87,40 @@ public class PortalLightListener implements Listener {
             }
         }
 
+        // Determine destination world:
+        // If we're already in the definition's destination world, reverse direction.
+        String currentWorld = clickedBlock.getWorld().getName();
+        String destinationWorld = definition.worldName();
+        String destinationServer = definition.server();
+        if (currentWorld.equals(destinationWorld)) {
+            if (plugin.isVelocityMode() && destinationServer != null) {
+                // Cross-server return: go back to the configured return server
+                String returnServer = plugin.getDefaultReturnServer();
+                String returnWorld = plugin.getDefaultReturnWorld();
+                if (returnServer != null) {
+                    destinationWorld = returnWorld;
+                    destinationServer = returnServer;
+                } else {
+                    // No return server configured — fall back to local
+                    destinationWorld = org.bukkit.Bukkit.getWorlds().get(0).getName();
+                    destinationServer = null;
+                }
+            } else {
+                // Local return: go back to the overworld
+                destinationWorld = org.bukkit.Bukkit.getWorlds().get(0).getName();
+                destinationServer = null;
+            }
+        }
+
         // Create and save the portal instance
         String portalId = UUID.randomUUID().toString().substring(0, 8);
         PortalInstance instance = new PortalInstance(
             portalId,
             frame.corner1(),
             frame.corner2(),
-            clickedBlock.getWorld().getName(),
-            definition.worldName(),
+            currentWorld,
+            destinationWorld,
+            destinationServer,
             frame.frameMaterial(),
             definition.scale(),
             frame.axis(),
@@ -108,7 +134,7 @@ public class PortalLightListener implements Listener {
 
         event.getPlayer().sendMessage(
             Component.text("Portal activated! Destination: ", NamedTextColor.GREEN)
-                .append(Component.text(definition.worldName(), NamedTextColor.AQUA))
+                .append(Component.text(destinationWorld, NamedTextColor.AQUA))
                 .append(Component.text(" (scale: " + definition.scale() + ")", NamedTextColor.GRAY))
         );
 

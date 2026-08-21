@@ -27,6 +27,18 @@ public class DestinationPortalBuilder {
     public PortalInstance buildPortal(World destWorld, int x, int z,
                                        Material frameMaterial, double scale,
                                        Axis axis, String sourceWorldName) {
+        return buildPortal(destWorld, x, z, frameMaterial, scale, axis, sourceWorldName, null);
+    }
+
+    /**
+     * Build a destination portal with an optional source server name.
+     * The sourceServer is stored as the built portal's destinationServer so
+     * that the return trip (stepping through the portal on the remote server)
+     * knows which server to send the player back to.
+     */
+    public PortalInstance buildPortal(World destWorld, int x, int z,
+                                       Material frameMaterial, double scale,
+                                       Axis axis, String sourceWorldName, String sourceServer) {
         // Ensure chunks are loaded around the destination
         destWorld.getChunkAt(x >> 4, z >> 4).load(true);
         destWorld.getChunkAt((x >> 4) + 1, z >> 4).load(true);
@@ -58,7 +70,7 @@ public class DestinationPortalBuilder {
         String portalId = UUID.randomUUID().toString().substring(0, 8);
         PortalInstance instance = new PortalInstance(
             portalId, corner1, corner2,
-            destWorld.getName(), sourceWorldName,
+            destWorld.getName(), sourceWorldName, sourceServer,
             frameMaterial, scale, axis,
             null, System.currentTimeMillis(),
             true, interiorBlocks
@@ -131,6 +143,40 @@ public class DestinationPortalBuilder {
         // Place portal on top of the surface
         // The portal interior starts at surfaceY + 1 (one above ground)
         return surfaceY + 1;
+    }
+
+    /**
+     * Find an existing destination portal nearby, or build a new one.
+     * Used by cross-server handler when a player arrives from another server.
+     * Returns the Location to teleport the player to, or null on failure.
+     */
+    public Location findOrBuildDestinationPortal(World destWorld, int x, int z,
+                                                  Material frameMaterial, Axis axis,
+                                                  String sourceWorldName, double scale,
+                                                  String sourceServer) {
+        int searchRadius = plugin.getPortalSearchRadius();
+
+        // Check for existing portal nearby
+        PortalInstance existing = plugin.getDataManager().findNearbyPortal(
+                destWorld.getName(), sourceWorldName, x, z, searchRadius);
+        if (existing != null && existing.getCorner1() != null) {
+            // Update destinationServer in case it was previously built without one
+            if (sourceServer != null && existing.getDestinationServer() == null) {
+                existing.setDestinationServer(sourceServer);
+                plugin.getDataManager().save();
+            }
+            Location loc = existing.getCorner1().clone();
+            loc.add(0.5, 0, 0.5);
+            return loc;
+        }
+
+        // Build a new one
+        PortalInstance instance = buildPortal(destWorld, x, z, frameMaterial, scale, axis,
+                sourceWorldName, sourceServer);
+        if (instance == null || instance.getCorner1() == null) return null;
+        Location loc = instance.getCorner1().clone();
+        loc.add(0.5, 0, 0.5);
+        return loc;
     }
 
     private void setBlock(World world, int x, int y, int z, Material material) {

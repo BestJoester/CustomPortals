@@ -14,6 +14,7 @@ public class PortalInstance {
     private final Location corner2;
     private String worldName;
     private String destinationWorld;
+    private String destinationServer;
     private final Material frameMaterial;
     private final double scale;
     private final Axis axis;
@@ -23,7 +24,7 @@ public class PortalInstance {
     private final List<Location> interiorBlocks;
 
     public PortalInstance(String id, Location corner1, Location corner2, String worldName,
-                          String destinationWorld, Material frameMaterial, double scale,
+                          String destinationWorld, String destinationServer, Material frameMaterial, double scale,
                           Axis axis, UUID creatorUUID, long createdTimestamp, boolean linked,
                           List<Location> interiorBlocks) {
         this.id = id;
@@ -31,6 +32,7 @@ public class PortalInstance {
         this.corner2 = corner2;
         this.worldName = worldName;
         this.destinationWorld = destinationWorld;
+        this.destinationServer = destinationServer;
         this.frameMaterial = frameMaterial;
         this.scale = scale;
         this.axis = axis;
@@ -61,6 +63,8 @@ public class PortalInstance {
     public void setWorldName(String worldName) { this.worldName = worldName; }
     public String getDestinationWorld() { return destinationWorld; }
     public void setDestinationWorld(String destinationWorld) { this.destinationWorld = destinationWorld; }
+    public String getDestinationServer() { return destinationServer; }
+    public void setDestinationServer(String destinationServer) { this.destinationServer = destinationServer; }
     public Material getFrameMaterial() { return frameMaterial; }
     public double getScale() { return scale; }
     public Axis getAxis() { return axis; }

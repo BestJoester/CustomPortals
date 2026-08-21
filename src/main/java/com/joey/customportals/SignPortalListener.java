@@ -132,7 +132,7 @@ public class SignPortalListener implements Listener {
         }
 
         // Register the portal definition
-        PortalDefinition definition = new PortalDefinition(frameMaterial, worldName, scale, gamemode);
+        PortalDefinition definition = new PortalDefinition(frameMaterial, worldName, scale, gamemode, null);
         plugin.addPortalDefinition(definition);
 
         // Remove the sign — schedule for next tick to avoid issues

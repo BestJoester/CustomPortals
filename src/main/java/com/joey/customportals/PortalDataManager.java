@@ -46,6 +46,8 @@ public class PortalDataManager {
                 UUID creator = creatorStr.isEmpty() ? null : UUID.fromString(creatorStr);
                 long timestamp = ps.getLong("created", 0);
                 boolean linked = ps.getBoolean("linked", true);
+                String destServerRaw = ps.getString("destination-server", "");
+                String destServer = (destServerRaw != null && !destServerRaw.isEmpty()) ? destServerRaw : null;
 
                 Location corner1 = deserializeLocation(ps.getString("corner1", ""), worldName);
                 Location corner2 = deserializeLocation(ps.getString("corner2", ""), worldName);
@@ -57,7 +59,7 @@ public class PortalDataManager {
                 }
 
                 PortalInstance instance = new PortalInstance(
-                    id, corner1, corner2, worldName, destWorld, material, scale,
+                    id, corner1, corner2, worldName, destWorld, destServer, material, scale,
                     axis, creator, timestamp, linked, interiorBlocks
                 );
                 portals.put(id, instance);
@@ -76,6 +78,7 @@ public class PortalDataManager {
             ConfigurationSection ps = section.createSection(portal.getId());
             ps.set("world", portal.getWorldName());
             ps.set("destination-world", portal.getDestinationWorld());
+            ps.set("destination-server", portal.getDestinationServer() != null ? portal.getDestinationServer() : "");
             ps.set("frame-material", portal.getFrameMaterial().name());
             ps.set("scale", portal.getScale());
             ps.set("axis", portal.getAxis().name());

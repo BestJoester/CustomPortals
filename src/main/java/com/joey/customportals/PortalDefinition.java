@@ -6,5 +6,6 @@ public record PortalDefinition(
     Material frameMaterial,
     String worldName,
     double scale,
-    String gamemode
+    String gamemode,
+    String server
 ) {}

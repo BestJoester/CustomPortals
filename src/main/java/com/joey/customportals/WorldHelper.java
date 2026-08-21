@@ -47,6 +47,22 @@ public class WorldHelper {
     }
 
     /**
+     * Get or create a world. If the world is already loaded, returns it.
+     * Otherwise creates it with the given gamemode. Used by cross-server handler.
+     */
+    public World getOrCreateWorld(String name, String gamemode, double scale) {
+        World world = Bukkit.getWorld(name);
+        if (world != null) return world;
+
+        // Try to load it first
+        world = ensureWorldLoaded(name);
+        if (world != null) return world;
+
+        // Create it
+        return createWorld(name, gamemode != null ? gamemode : "survival");
+    }
+
+    /**
      * Create a new world. Uses Multiverse if available, otherwise vanilla WorldCreator.
      */
     public World createWorld(String name, String gamemode) {
@@ -61,9 +77,32 @@ public class WorldHelper {
         World existing = Bukkit.getWorld(name);
         if (existing != null) return existing;
 
+        boolean hasDatapacks = datapacks != null && !datapacks.isEmpty();
+
         // Copy specified datapacks before world creation
-        if (datapacks != null && !datapacks.isEmpty()) {
+        if (hasDatapacks) {
             copyDatapacks(name, datapacks);
+        }
+
+        if (hasDatapacks) {
+            // Datapacks must be discovered and enabled BEFORE world creation
+            // so terrain generation datapacks affect the initial spawn chunks.
+            // 1. Copy packs to world folder
+            // 2. Refresh pack discovery so server sees them
+            // 3. Enable each pack
+            // 4. Create the world
+            enableDatapacks(name, datapacks);
+
+            World world = createWorldVanilla(name);
+            if (world != null) {
+                if (plugin.isMultiverseCorePresent()) {
+                    Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv import " + name + " NORMAL");
+                }
+                if (gamemode != null && !gamemode.isEmpty()) {
+                    setGamemode(name, gamemode);
+                }
+            }
+            return world;
         }
 
         if (plugin.isMultiverseCorePresent()) {
@@ -71,7 +110,6 @@ public class WorldHelper {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv create " + name + " NORMAL");
             World world = Bukkit.getWorld(name);
             if (world == null) {
-                // Folder may already exist — try importing it into Multiverse
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv import " + name + " NORMAL");
                 world = Bukkit.getWorld(name);
             }
@@ -84,7 +122,10 @@ public class WorldHelper {
             }
         }
 
-        // Vanilla fallback
+        return createWorldVanilla(name);
+    }
+
+    private World createWorldVanilla(String name) {
         try {
             World world = new WorldCreator(name)
                 .environment(World.Environment.NORMAL)
@@ -100,10 +141,10 @@ public class WorldHelper {
     }
 
     /**
-     * Copy specific datapacks from the plugin's datapacks/ folder into the new world's datapacks/ folder.
-     * This runs before world creation so they're loaded when the world initializes.
+     * Copy specific datapacks from the plugin's datapacks/ folder into a world's datapacks/ folder.
+     * Order is preserved — datapacks are copied in the order they appear in the list.
      */
-    private void copyDatapacks(String worldName, java.util.List<String> datapackNames) {
+    public void copyDatapacks(String worldName, java.util.List<String> datapackNames) {
         File globalDatapacks = new File(plugin.getDataFolder(), "datapacks");
         if (!globalDatapacks.exists() || !globalDatapacks.isDirectory()) {
             logger.warning("Global datapacks folder not found: " + globalDatapacks.getPath());
@@ -140,6 +181,43 @@ public class WorldHelper {
                 logger.info("Copied datapack '" + pack.getName() + "' to world '" + worldName + "'");
             } catch (IOException e) {
                 logger.warning("Failed to copy datapack '" + pack.getName() + "': " + e.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Discover and enable datapacks using Paper's DatapackManager API.
+     * Must be called after copyDatapacks and before world creation so terrain
+     * generation datapacks affect the initial spawn chunks.
+     * Order is preserved — datapacks are enabled in the order they appear in the list.
+     */
+    public void enableDatapacks(String worldName, java.util.List<String> datapackNames) {
+        File globalDatapacks = new File(plugin.getDataFolder(), "datapacks");
+
+        // Tell Paper to re-scan for datapacks so it finds our newly copied ones
+        io.papermc.paper.datapack.DatapackManager dm = Bukkit.getDatapackManager();
+        dm.refreshPacks();
+        logger.info("Refreshed datapack discovery for world '" + worldName + "'");
+
+        // Enable each pack in order
+        for (String packName : datapackNames) {
+            File zipFile = new File(globalDatapacks, packName + ".zip");
+            String fileName = zipFile.exists() ? packName + ".zip" : packName;
+            String packId = "file/" + fileName;
+
+            io.papermc.paper.datapack.Datapack pack = dm.getPack(packId);
+            if (pack != null) {
+                if (!pack.isEnabled()) {
+                    pack.setEnabled(true);
+                    logger.info("Enabled datapack '" + packId + "' for world '" + worldName + "'");
+                } else {
+                    logger.info("Datapack '" + packId + "' already enabled for world '" + worldName + "'");
+                }
+            } else {
+                // Fallback to command if API can't find it
+                logger.warning("DatapackManager couldn't find '" + packId + "', trying command fallback");
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(),
+                    "minecraft:datapack enable \"" + packId + "\"");
             }
         }
     }

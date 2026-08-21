@@ -53,6 +53,7 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             case "datapacks" -> handleDatapacks(sender);
             case "deleteworld" -> handleDeleteWorld(sender, args);
             case "renameworld" -> handleRenameWorld(sender, args);
+            case "adddatapack" -> handleAddDatapack(sender, args);
             default -> sendUsage(sender);
         }
 
@@ -60,11 +61,24 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
     }
 
     private void handleCreate(CommandSender sender, String[] args) {
-        // /cportal create <material> <world> [gamemode] [scale] [datapacks...]
+        // /cportal create <material> <world> [gamemode] [scale] [--server=name] [datapacks...]
         if (args.length < 3) {
-            sender.sendMessage(Component.text("Usage: /cportal create <material> <world> [gamemode] [scale] [datapacks...]", NamedTextColor.RED));
+            sender.sendMessage(Component.text("Usage: /cportal create <material> <world> [gamemode] [scale] [--server=name] [datapacks...]", NamedTextColor.RED));
             return;
         }
+
+        // Scan for --server= flag and filter it out
+        String server = null;
+        List<String> filteredArgs = new ArrayList<>();
+        for (String arg : args) {
+            if (arg.startsWith("--server=")) {
+                server = arg.substring("--server=".length());
+                if (server.isEmpty()) server = null;
+            } else {
+                filteredArgs.add(arg);
+            }
+        }
+        args = filteredArgs.toArray(new String[0]);
 
         Material material;
         try {
@@ -134,13 +148,14 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             worldHelper.setGamemode(worldName, gamemode);
         }
 
-        PortalDefinition definition = new PortalDefinition(material, worldName, scale, gamemode);
+        PortalDefinition definition = new PortalDefinition(material, worldName, scale, gamemode, server);
         plugin.addPortalDefinition(definition);
 
+        String serverInfo = server != null ? ", server: " + server : "";
         sender.sendMessage(
             Component.text("Created portal definition: ", NamedTextColor.GREEN)
                 .append(Component.text(material.name(), NamedTextColor.AQUA))
-                .append(Component.text(" → " + worldName + " (gamemode: " + gamemode + ", scale: " + scale + ")", NamedTextColor.GRAY))
+                .append(Component.text(" → " + worldName + " (gamemode: " + gamemode + ", scale: " + scale + serverInfo + ")", NamedTextColor.GRAY))
         );
     }
 
@@ -259,6 +274,30 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
         if (portal == null) {
             sender.sendMessage(Component.text("No portal found at that location.", NamedTextColor.RED));
             return;
+        }
+
+        // If this portal points to another server, ask the coordinator to delete
+        // the paired portal on the remote side too. We compute the paired portal's
+        // coordinates the same way a teleport would (scaled source coords).
+        String destServer = portal.getDestinationServer();
+        if (destServer != null && !destServer.isEmpty() && plugin.isVelocityMode()) {
+            CoordinatorClient coordinator = plugin.getCoordinatorClient();
+            if (coordinator != null && coordinator.isConnected()) {
+                double sourceScale = plugin.getWorldScale(portal.getWorldName());
+                double destScale = plugin.getWorldScale(portal.getDestinationWorld());
+                double ratio = destScale / sourceScale;
+                int destX = (int) (portal.getCorner1().getBlockX() * ratio);
+                int destZ = (int) (portal.getCorner1().getBlockZ() * ratio);
+                coordinator.sendDelete(destServer, portal.getDestinationWorld(), destX, destZ);
+                sender.sendMessage(Component.text("Sent delete request to ", NamedTextColor.GRAY)
+                        .append(Component.text(destServer, NamedTextColor.AQUA))
+                        .append(Component.text(" for paired portal.", NamedTextColor.GRAY)));
+            } else {
+                sender.sendMessage(Component.text(
+                        "Coordinator offline — the paired portal on '" + destServer
+                                + "' was NOT deleted. Run /cportal delete there manually.",
+                        NamedTextColor.YELLOW));
+            }
         }
 
         // Remove portal blocks
@@ -381,15 +420,14 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             Bukkit.unloadWorld(world, true);
         }
 
-        // Remove from Multiverse if it knows about it
+        // Remove from Multiverse-Core (unregister from worlds.yml)
         if (plugin.isMultiverseCorePresent()) {
-            // mv remove just unregisters, mv delete also deletes files
-            if (purge) {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv delete " + worldName);
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv confirm");
-            } else {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv remove " + worldName);
-            }
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mv remove " + worldName);
+        }
+
+        // Remove from Multiverse-Inventories groups
+        if (plugin.isMultiverseInventoriesPresent()) {
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "mvinv removeworld " + worldName);
         }
 
         // If purging and folder still exists (MV didn't delete it, or no MV), delete manually
@@ -430,6 +468,35 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
         }
         if (!dir.delete()) success = false;
         return success;
+    }
+
+    private void handleAddDatapack(CommandSender sender, String[] args) {
+        // /cportal adddatapack <world> <datapack...>
+        if (args.length < 3) {
+            sender.sendMessage(Component.text("Usage: /cportal adddatapack <world> <datapack...>", NamedTextColor.RED));
+            return;
+        }
+
+        String worldName = args[1];
+        World world = Bukkit.getWorld(worldName);
+        if (world == null) {
+            sender.sendMessage(Component.text("World not found or not loaded: " + worldName, NamedTextColor.RED));
+            return;
+        }
+
+        List<String> datapacks = new ArrayList<>();
+        for (int i = 2; i < args.length; i++) {
+            datapacks.add(args[i]);
+        }
+
+        // Copy datapacks to the world folder and enable them
+        worldHelper.copyDatapacks(worldName, datapacks);
+        worldHelper.enableDatapacks(worldName, datapacks);
+
+        sender.sendMessage(
+            Component.text("Added " + datapacks.size() + " datapack(s) to world '" + worldName + "'. ", NamedTextColor.GREEN)
+                .append(Component.text("You may need to reload the world for terrain datapacks to affect new chunks.", NamedTextColor.GRAY))
+        );
     }
 
     private void handleRenameWorld(CommandSender sender, String[] args) {
@@ -514,7 +581,7 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             if (def.worldName().equals(oldName)) {
                 plugin.removePortalDefinition(def.frameMaterial());
                 plugin.addPortalDefinition(new PortalDefinition(
-                    def.frameMaterial(), newName, def.scale(), def.gamemode()
+                    def.frameMaterial(), newName, def.scale(), def.gamemode(), def.server()
                 ));
                 break; // Map was modified, stop iterating
             }
@@ -531,7 +598,7 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
 
     private void sendUsage(CommandSender sender) {
         sender.sendMessage(Component.text("=== CustomPortals Commands ===", NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("/cportal create <material> <world> [gamemode] [scale] [datapacks...]", NamedTextColor.YELLOW)
+        sender.sendMessage(Component.text("/cportal create <material> <world> [gamemode] [scale] [--server=name] [datapacks...]", NamedTextColor.YELLOW)
             .append(Component.text(" - Link a material to a world", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/cportal remove <material>", NamedTextColor.YELLOW)
             .append(Component.text(" - Unlink a material", NamedTextColor.GRAY)));
@@ -547,6 +614,8 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
             .append(Component.text(" - Unload world + deactivate portals (--purge deletes files)", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/cportal renameworld <old> <new>", NamedTextColor.YELLOW)
             .append(Component.text(" - Rename a world and update all portal references", NamedTextColor.GRAY)));
+        sender.sendMessage(Component.text("/cportal adddatapack <world> <datapacks...>", NamedTextColor.YELLOW)
+            .append(Component.text(" - Add datapacks to an existing world", NamedTextColor.GRAY)));
         sender.sendMessage(Component.text("/cportal datapacks", NamedTextColor.YELLOW)
             .append(Component.text(" - List available datapacks", NamedTextColor.GRAY)));
     }
@@ -598,7 +667,7 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
 
         if (args.length == 1) {
             return filterCompletions(
-                Arrays.asList("create", "remove", "list", "detach", "delete", "deleteworld", "renameworld", "reload", "datapacks"),
+                Arrays.asList("create", "remove", "list", "detach", "delete", "deleteworld", "renameworld", "adddatapack", "reload", "datapacks"),
                 args[0]
             );
         }
@@ -611,6 +680,15 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
                         Arrays.stream(Material.values())
                             .filter(Material::isBlock)
                             .map(m -> m.name().toLowerCase())
+                            .collect(Collectors.toList()),
+                        args[1]
+                    );
+                }
+                case "adddatapack" -> {
+                    // Suggest world names
+                    return filterCompletions(
+                        Bukkit.getWorlds().stream()
+                            .map(World::getName)
                             .collect(Collectors.toList()),
                         args[1]
                     );
@@ -640,6 +718,10 @@ public class CommandHandler implements CommandExecutor, TabCompleter {
 
         if (args[0].equalsIgnoreCase("deleteworld") && args.length == 3) {
             return filterCompletions(Arrays.asList("--purge"), args[2]);
+        }
+
+        if (args[0].equalsIgnoreCase("adddatapack") && args.length >= 3) {
+            return filterCompletions(worldHelper.getAvailableDatapacks(), args[args.length - 1]);
         }
 
         if (args[0].equalsIgnoreCase("create")) {
