@@ -1,7 +1,7 @@
 name: CustomPortals
 version: '${version}'
 main: com.joey.customportals.CustomPortals
-api-version: '1.21'
+api-version: '26.2'
 softdepend:
   - Multiverse-Core
   - Multiverse-Inventories
